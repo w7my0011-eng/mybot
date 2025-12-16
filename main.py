@@ -1,37 +1,88 @@
-import keep_alive
-keep_alive.keep_alive()
-
 import telebot
 import os
+import threading
+import time
 from datetime import datetime, timedelta
 import pytz
+import requests
+from flask import Flask # 👈 استيراد Flask
+from threading import Thread # 👈 استيراد Thread
+
+# *****************************************************************
+# 🛠️ كود Keep-Alive (دمج Flask مع البوت)
+# *****************************************************************
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "Bot is alive and sending pings!"
+
+def run_flask_server():
+    """وظيفة لتشغيل خادم الويب في الخلفية"""
+    # Host and port must be 0.0.0.0 and 8080 for Replit to work
+    app.run(host='0.0.0.0', port=8080)
+
+# الرابط الخاص بك الذي حصلت عليه من Healthchecks.io
+HC_PING_URL = "https://hc-ping.com/b004e46d-648e-4938-88ac-feda50872740"
+
+def start_ping_service():
+    """وظيفة ترسل Ping إلى Healthchecks.io كل 3 دقائق"""
+    PING_INTERVAL = 3 * 60 # 3 دقائق بالثواني
+    ksa_tz = pytz.timezone('Asia/Riyadh')
+
+    while True:
+        try:
+            requests.get(HC_PING_URL, timeout=10)
+            print(f"✅ Ping sent to Healthchecks.io successfully at {datetime.now(ksa_tz).strftime('%H:%M:%S')}")
+        except requests.exceptions.RequestException as e:
+            print(f"⚠️ Failed to send ping to Healthchecks.io: {e}")
+
+        time.sleep(PING_INTERVAL)
+
+# *****************************************************************
+
 
 # ================= إعدادات البوت =================
 TOKEN = os.environ['TOKEN']
 bot = telebot.TeleBot(TOKEN)
 
-# 👇👇👇 الإعدادات الخاصة بك 👇👇👇
+# 👇👇👇 إعداداتك الخاصة 👇👇👇
 
-# 1. ايدي قروبك (مهم جداً للحماية)
-# الطريقة: خله 0 الحين، شغل البوت، ارسل رسالة بقروبك، وانسخ الرقم اللي يطلع بالشاشة السوداء وحطه هنا
-ALLOWED_GROUP_ID = 0  
-# مثال: ALLOWED_GROUP_ID = -1001234567890
+# أرقام القروبات المسموح لها (تأكد أنك حطيت الأرقام الصحيحة)
+ALLOWED_GROUP_IDS = [-1003458901084, -1003037807275]
 
-# 2. رابط قروبك (تمت إضافته ✅)
-GROUP_LINK = "https://t.me/arcraidersAR/" 
+# رابط القروب
+GROUP_LINK = "https://t.me/arcraidersAR/"
+
+# وقت الحذف بالثواني (120 ثانية = دقيقتين)
+DELETE_TIMEOUT = 120
 
 # ================= مناطق الوقت والمسميات =================
 utc_tz = pytz.timezone('UTC')
 ksa_tz = pytz.timezone('Asia/Riyadh')
 
 map_names = {
-    "Dam": "Dam Battleground | الدام 🌊", 
+    "Dam": "Dam Battleground | الدام 🌊",
     "Buried City": "Buried City | المدينة المدفونة 🏜️",
-    "Spaceport": "Spaceport |  سبيس بورت 🚀",
-    "Blue Gate": "Blue Gate |  بلو قيت ⛩️",
+    "Spaceport": "Spaceport | سبيس بورت 🚀",
+    "Blue Gate": "Blue Gate | بلو قيت ⛩️",
     "Stella Montis": "Stella Montis | ستيلا مونتيس ❄️",
-    "Global": "All Maps | كل المابات 🌍" 
+    "Global": "All Maps | كل المابات 🌍"
 }
+
+# ================= دالة الحذف التلقائي (المؤقت) =================
+def schedule_delete(message):
+    """دالة تقوم بحذف الرسالة بعد مرور الوقت المحدد"""
+    def delete_task():
+        try:
+            time.sleep(DELETE_TIMEOUT)
+            bot.delete_message(message.chat.id, message.message_id)
+            print(f"🗑️ Deleted message {message.message_id} in chat {message.chat.id}")
+        except Exception as e:
+            print(f"⚠️ Failed to delete message: {e}")
+
+    # تشغيل المؤقت في خيط منفصل (Thread) عشان ما يعلق البوت
+    threading.Thread(target=delete_task).start()
 
 # ================= دوال الترجمة والوقت =================
 def get_bilingual_event(event_name):
@@ -53,10 +104,10 @@ def get_location_string(english_loc):
 
 # ================= الجدول الزمني =================
 events_schedule = [
-    {"h": 23, "m": 0, "loc": "Blue Gate", "name": "Husk Graveyard"}, 
-    {"h": 0, "m": 0, "loc": "Buried City", "name": "Husk Graveyard"}, 
-    {"h": 5, "m": 0, "loc": "Blue Gate", "name": "Husk Graveyard"},   
-    {"h": 8, "m": 0, "loc": "Buried City", "name": "Husk Graveyard"}, 
+    {"h": 23, "m": 0, "loc": "Blue Gate", "name": "Husk Graveyard"},
+    {"h": 0, "m": 0, "loc": "Buried City", "name": "Husk Graveyard"},
+    {"h": 5, "m": 0, "loc": "Blue Gate", "name": "Husk Graveyard"},
+    {"h": 8, "m": 0, "loc": "Buried City", "name": "Husk Graveyard"},
     {"h": 14, "m": 0, "loc": "Buried City", "name": "Husk Graveyard"},
     {"h": 16, "m": 0, "loc": "Dam", "name": "Husk Graveyard"},
     {"h": 17, "m": 0, "loc": "Dam", "name": "Husk Graveyard"},
@@ -116,13 +167,13 @@ events_schedule = [
     {"h": 9, "m": 0, "loc": "Dam", "name": "Harvester"},
     {"h": 11, "m": 0, "loc": "Blue Gate", "name": "Harvester"},
     {"h": 18, "m": 0, "loc": "Blue Gate", "name": "Harvester"},
-    {"h": 1, "m": 0, "loc": "Dam", "name": "Lush Blooms"},              
-    {"h": 5, "m": 0, "loc": "Buried City", "name": "Lush Blooms"},      
-    {"h": 7, "m": 0, "loc": "Blue Gate", "name": "Lush Blooms"},        
-    {"h": 7, "m": 0, "loc": "Spaceport", "name": "Lush Blooms"},        
-    {"h": 14, "m": 0, "loc": "Buried City", "name": "Lush Blooms"},     
-    {"h": 15, "m": 0, "loc": "Blue Gate", "name": "Lush Blooms"},       
-    {"h": 19, "m": 0, "loc": "Dam", "name": "Lush Blooms"},             
+    {"h": 1, "m": 0, "loc": "Dam", "name": "Lush Blooms"},
+    {"h": 5, "m": 0, "loc": "Buried City", "name": "Lush Blooms"},
+    {"h": 7, "m": 0, "loc": "Blue Gate", "name": "Lush Blooms"},
+    {"h": 7, "m": 0, "loc": "Spaceport", "name": "Lush Blooms"},
+    {"h": 14, "m": 0, "loc": "Buried City", "name": "Lush Blooms"},
+    {"h": 15, "m": 0, "loc": "Blue Gate", "name": "Lush Blooms"},
+    {"h": 19, "m": 0, "loc": "Dam", "name": "Lush Blooms"},
 ]
 
 def get_events(hours_ahead=6, filter_name=None):
@@ -161,7 +212,8 @@ def generate_event_schedule_response(message, filter_name, icon, header_ar):
     events = get_events(24, filter_name)
 
     if not events:
-        bot.reply_to(message, f"⚠️ لم يتم العثور على {header_ar} قريباً.")
+        sent_msg = bot.reply_to(message, f"⚠️ لم يتم العثور على {header_ar} قريباً.")
+        schedule_delete(sent_msg) # حذف رسالة الخطأ أيضاً
         return
 
     response = f"{icon} **{header_ar} | {filter_name} Schedule:**\n\n"
@@ -181,7 +233,11 @@ def generate_event_schedule_response(message, filter_name, icon, header_ar):
 
         response += "ـ ـ ـ ـ ـ ـ ـ ـ\n\n"
 
-    bot.reply_to(message, response, parse_mode="HTML")
+    # إضافة تنبيه في نهاية الرسالة
+    response += f"<i>⏳ ستحذف هذه الرسالة تلقائياً بعد {int(DELETE_TIMEOUT/60)} دقيقة لتنظيف القروب.</i>"
+
+    sent_msg = bot.reply_to(message, response, parse_mode="HTML")
+    schedule_delete(sent_msg) # 🕒 تفعيل الحذف التلقائي
 
 def send_commands_list(message):
     commands_message = (
@@ -203,39 +259,38 @@ def send_commands_list(message):
         "------------------------------------\n"
         "📌 <i>لإظهار هذه القائمة، أرسل كلمة:</i> <u><b>امر</b></u>"
     )
-    bot.reply_to(message, commands_message, parse_mode="HTML")
+    sent_msg = bot.reply_to(message, commands_message, parse_mode="HTML")
+    schedule_delete(sent_msg) # 🕒 تفعيل الحذف التلقائي
 
 # ================= التعامل مع الرسائل والتحقق =================
 
 @bot.message_handler(func=lambda message: True)
 def handle_messages(message):
-    # طباعة الايدي في الكونسول (عشان تعرف ايدي قروبك أول مرة)
     print(f"🆔 Chat ID: {message.chat.id} | Type: {message.chat.type}")
 
-    # 🚫🚫🚫 1. التحقق من الرسائل الخاصة (Private) 🚫🚫🚫
+    # 🚫 1. التحقق من الخاص
     if message.chat.type == 'private':
         response_text = (
             "⛔ **عذراً، لا يمكنك استخدام البوت في الخاص!**\n\n"
             "هذا البوت مخصص للعمل حصرياً داخل قروبنا.\n"
             f"🔗 **تفضل بالانضمام إلينا:**\n{GROUP_LINK}"
         )
-        bot.reply_to(message, response_text, parse_mode="HTML") # تم التعديل الى HTML لضمان عمل الرابط
-        return # توقف هنا ولا تكمل
-
-    # 🚫🚫🚫 2. التحقق من القروب الصحيح 🚫🚫🚫
-    # إذا كان ايدي القروب محدد (ليس صفر)، والرسالة جاية من قروب غريب -> تجاهلها
-    if ALLOWED_GROUP_ID != 0 and message.chat.id != ALLOWED_GROUP_ID:
+        # الرسائل في الخاص ما نحذفها عشان يقدر ينسخ الرابط
+        bot.reply_to(message, response_text, parse_mode="HTML")
         return
 
-    # ✅✅✅ إذا تجاوز الشروط، ابدأ معالجة الأوامر ✅✅✅
+    # 🚫 2. التحقق من القروبات المسموحة
+    if message.chat.id not in ALLOWED_GROUP_IDS:
+        return
+
+    # ✅ معالجة الأوامر
     text = message.text.lower().strip()
 
-    # --- أوامر المساعدة ---
     if text in ['/start', '/help', 'start', 'help', 'امر']:
         send_commands_list(message)
         return
 
-    # --- أوامر الاختصارات (الجداول الفردية) ---
+    # --- أوامر الاختصارات ---
     if text in ['كوين', 'queen', 'harvester', 'هارفيستر', 'الكوين', 'ملكة']:
         generate_event_schedule_response(message, "Harvester", "👑", "جدول الكوين")
     elif text in ['ماتريارك', 'matriarch', 'متريارك', 'الماتريارك', 'عنكبوت']:
@@ -253,11 +308,11 @@ def handle_messages(message):
     elif text in ['لوت', 'برج', 'tower', 'launch tower loot', '🗼']:
         generate_event_schedule_response(message, "Launch Tower Loot", "🗼", "جدول لوت البرج")
 
-    # --- أوامر الوقت (الان، احداث، الكل) ---
+    # --- أوامر الوقت ---
     elif text in ['الان', 'الآن', 'now', 'current', 'الحدث الحالي', 'active']:
-        events = get_events(1) 
+        events = get_events(1)
         found_active = False
-        response = "🔴 **Active NOW | الإيفنتات الشغالة:**\n\n"
+        response = "🟢 **Active NOW | الإيفنتات الشغالة:**\n\n"
 
         for diff, event, time_obj in events:
             seconds = int(diff.total_seconds())
@@ -282,14 +337,18 @@ def handle_messages(message):
                 response += "ـ ـ ـ ـ ـ ـ ـ ـ\n\n"
 
         if not found_active:
-            bot.reply_to(message, "💤 لا توجد إيفنتات رئيسية نشطة الآن.")
+            sent_msg = bot.reply_to(message, "💤 لا توجد إيفنتات رئيسية نشطة الآن.")
+            schedule_delete(sent_msg) # حذف
         else:
-            bot.reply_to(message, response, parse_mode="HTML")
+            response += f"<i>⏳ ستحذف هذه الرسالة تلقائياً بعد {int(DELETE_TIMEOUT/60)} دقيقة لتنظيف القروب.</i>"
+            sent_msg = bot.reply_to(message, response, parse_mode="HTML")
+            schedule_delete(sent_msg) # حذف
 
     elif text in ['جميع الاحداث', 'all', 'الكل', 'full']:
-        events = get_events(24) 
+        events = get_events(24)
         if not events:
-            bot.reply_to(message, "💤 لا توجد إيفنتات قادمة خلال الـ 24 ساعة.")
+            sent_msg = bot.reply_to(message, "💤 لا توجد إيفنتات قادمة خلال الـ 24 ساعة.")
+            schedule_delete(sent_msg) # حذف
             return
         response = "🌐 **ALL Upcoming Events | جميع الإيفنتات القادمة (24h):**\n\n"
         for diff, event, time_obj in events:
@@ -317,12 +376,16 @@ def handle_messages(message):
                 m = (seconds % 3600) // 60
                 response += f"{icon} **{name_display}**\n📍 {loc_str}\n⏳ بعد: {h}س {m}د | ⏰ {t_str}\n"
             response += "ـ ـ ـ ـ ـ ـ ـ ـ\n"
-        bot.reply_to(message, response, parse_mode="HTML")
+
+        response += f"<i>⏳ ستحذف هذه الرسالة تلقائياً بعد {int(DELETE_TIMEOUT/60)} دقيقة لتنظيف القروب.</i>"
+        sent_msg = bot.reply_to(message, response, parse_mode="HTML")
+        schedule_delete(sent_msg) # حذف
 
     elif text in ['احداث', 'الأحداث', 'events', 'event', 'الاحداث']:
-        events = get_events(6) 
+        events = get_events(6)
         if not events:
-            bot.reply_to(message, "💤 لا توجد إيفنتات قادمة خلال الـ 6 ساعات القادمة.")
+            sent_msg = bot.reply_to(message, "💤 لا توجد إيفنتات قادمة خلال الـ 6 ساعات القادمة.")
+            schedule_delete(sent_msg) # حذف
             return
         response = "📋 **Upcoming Events | الإيفنتات القادمة (6h):**\n\n"
         for diff, event, time_obj in events:
@@ -350,7 +413,16 @@ def handle_messages(message):
                 m = (seconds % 3600) // 60
                 response += f"{icon} **{name_display}**\n📍 {loc_str}\n⏳ بعد: {h}س {m}د | ⏰ {t_str}\n"
             response += "ـ ـ ـ ـ ـ ـ ـ ـ\n"
-        bot.reply_to(message, response, parse_mode="HTML")
 
-print("🤖 Bot is running with ARC RAIDERS GROUP LINK...")
+        response += f"<i>⏳ ستحذف هذه الرسالة تلقائياً بعد {int(DELETE_TIMEOUT/60)} دقيقة لتنظيف القروب.</i>"
+        sent_msg = bot.reply_to(message, response, parse_mode="HTML")
+        schedule_delete(sent_msg) # حذف
+
+
+# 🛑 نقطة التشغيل الرئيسية
+# سنقوم بتشغيل خادم Flask و خدمة Ping قبل تشغيل البوت نفسه
+threading.Thread(target=run_flask_server).start()
+threading.Thread(target=start_ping_service).start()
+
+print("🤖 Bot is running with AUTO-DELETE (2 mins) enabled...")
 bot.infinity_polling()
